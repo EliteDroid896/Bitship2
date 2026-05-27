@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BitShip</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; overflow: hidden; user-select: none; }
+        body { background: #000; font-family: 'Courier New', Courier, monospace; color: white; }
+        canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+        
+        #uiLayer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        .hud { padding: 10px; font-size: 16px; font-weight: bold; text-shadow: 1px 1px 0 #000; }
+        .hp-text { color: #ff4444; }
+        #pauseBtn { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; pointer-events: auto; }
+        
+        .menu { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: auto; text-align: center; }
+        .menu h1 { color: #00ff00; font-size: 36px; margin-bottom: 20px; text-shadow: 0 0 10px #00ff00; }
+        .btn { background: #00ff00; color: #000; padding: 15px 30px; font-size: 18px; font-weight: bold; border: none; border-radius: 5px; box-shadow: 0 4px 0 #008800; margin: 10px; text-transform: uppercase; width: 250px;}
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+        .hidden { display: none !important; }
+        #countdown { position: absolute; font-size: 60px; color: yellow; text-shadow: 0 0 20px red; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+    <div id="countdown" class="hidden">3</div>
+    
+    <div id="uiLayer" class="hidden">
+        <div class="hud">HP: <span id="hpTxt" class="hp-text">3</span> | LVL: <span id="lvlTxt">1</span> | SCORE: <span id="scoreTxt">0</span></div>
+        <img id="pauseBtn" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAnUlEQVQ4EcVS2w3AIAjUpiM4hfs4hB9O5j6uY0MjoIiJjR/1xwOO46G21mrwxBgRbt/XNnNBvBd+bosJliEjrQMtGTJUfy8ABJXE9eY4CXxY4FDEtld4nSGErpgOc84QoH3gEsFRnXPGe0+ZpZTJpmADNIIM7NrHAjgCFYS2+yPtPgZ4EkCC3AX65X08wv8Ccgf0QWDWlNLw6+T8YD+nSiUalLrGzAAAAABJRU5ErkJggg==">
+    </div>
+
+    <div id="mainMenu" class="menu">
+        <h1>BITSHIP</h1>
+        <button class="btn" id="startBtn">START GAME</button>
+        <button class="btn" id="hangarBtn">HANGAR</button>
+    </div>
+
+    <div id="hangarMenu" class="menu hidden">
+        <h1>HANGAR</h1>
+        <button class="btn" onclick="selectShip(0)">SHIP: DEFAULT</button>
+        <button class="btn" onclick="selectShip(1)">SHIP: CARRIER</button>
+        <button class="btn" id="backBtn">BACK</button>
+    </div>
+
+    <div id="statusMenu" class="menu hidden">
+        <h1 id="statusTitle">PAUSED</h1>
+        <button class="btn" id="resumeBtn">RESUME</button>
+        <button class="btn" id="restartBtn">RESTART</button>
+    </div>
+
+<script>
+// --- GRAFİKLER ---
+const imgPlayerDefault = new Image(); imgPlayerDefault.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABtUlEQVRYCd1VO26EQAxloj0BZaRtaGm5BmfYC+QGbMk1KDgD50hJS7NSSq5A8ARbxgwb25sqSAh7xvZ7488QlmXJvM/9fo+ubdt6Q2Rvbs8fR2DvP8Hq/AoBDsxl05lC0zQmB2a8jOMY1bIs4RvYnlq8qC0ThnVdx9VpmhK7uiVvCej0ALNlwlUGD4EdOJ7TS8JMAOt+u90QO+MyLSoFK4FdmvM8z+DFx5MFC4Fk6hEcv1YS7ino+x4xX/paMvAS0JnzpSiKsz1a9865JraqBBAImq2qquy31ONEzPNMB3gmaEoAnb+kAn49Hhm88tlso5/ck7qGANzxgY8bBAHg8PEZX0lis41+ElDqoes6uXbQtx7YjaEEfb9eyQ9/Tv+/B+jIQrD0gGYK4n9+revuGuYpF/hxYlYS0U/uSd3dAzIQ10094L1kOOCZrImtGUOKv52M9JSgseF+mh5Ae6gp9QHeeLgpbkhV/cHXlAEE+8uvmQBPMYzbNnJuTlYClFqecpSx+y1srAQssVW2HgKBl0GgUIbE+qlqmYJDkGEYaO0JKbJJCZ4MHOJ4wSGQl0CqDOb0A4FvQJiXwPsOTQcAAAAASUVORK5CYII=";
+const imgPlayerCarrier = new Image(); imgPlayerCarrier.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABtUlEQVRYCd1VO26EQAxloj0BZaRtaGm5BmfYC+QGbMk1KDgD50hJS7NSSq5A8ARbxgwb25sqSAh7xvZ7488QlmXJvM/9fo+ubdt6Q2Rvbs8fR2DvP8Hq/AoBDsxl05lC0zQmB2a8jOMY1bIs4RvYnlq8qC0ThnVdx9VpmhK7uiVvCej0ALNlwlUGD4EdOJ7TS8JMAOt+u90QO+MyLSoFK4FdmvM8z+DFx5MFC4Fk6hEcv1YS7ino+x4xX/paMvAS0JnzpSiKsz1a9865JraqBBAImq2qquy31ONEzPNMB3gmaEoAnb+kAn49Hhm88tlso5/ck7qGANzxgY8bBAHg8PEZX0lis41+ElDqoes6uXbQtx7YjaEEfb9eyQ9/Tv+/B+jIQrD0gGYK4n9+revuGuYpF/hxYlYS0U/uSd3dAzIQ10094L1kOOCZrImtGUOKv52M9JSgseF+mh5Ae6gp9QHeeLgpbkhV/cHXlAEE+8uvmQBPMYzbNnJuTlYClFqecpSx+y1srAQssVW2HgKBl0GgUIbE+qlqmYJDkGEYaO0JKbJJCZ4MHOJ4wSGQl0CqDOb0A4FvQJiXwPsOTQcAAAAASUVORK5CYII="; // BURAYI KENDİ CARRIER ÇİZİMİNLE DEĞİŞTİR!
+const imgEnemy = new Image(); imgEnemy.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADHElEQVRYCa1XMYtTQRCehMhdYhVIlcoINkEsA4GAlX9BwS6kU8QfkJTPMoUcwjUhnaC2h4ViFwikvCKNkBRC2nTJiRCdb7OzN9nbfXnvzoXH7n47O/Pt7OzsvkK/36eM5aparZ5kkV2v179Z7jSLbCmLEMs446w8dQqTJBBluSsWPEqimKptP5jZOMSFoPUWSKSWYwRyGRdLeUikEbiV8bwkYgTuZDwPiRiBe1AirhSFt6mVDqPT1xE6BVh9jJg/3/W32y1tNhvXr1QqVC6XXR86mcyNkxEikHv1MD6bzZwxabRaLUMCXmACgG94odTr9Yz8aDSSeblrWXm9XqeXjz7Tx5/PabVaGY9oL2jFYte5WgAtlLX94Pw8KBrDta2DLcDAfD53pKB1Op0GlWvw7SeiizON7NvAf9xv64Fis9nUfRICfwXVAkxG4NT6/Qse7uxF4H4pwB9fEGmdPOZscbtwsFqZmLfGSkMlhmtZIVBg0HxYtXxaMK1tPGAFEIRSBBd91qPOFuRkC8ieAuQAM18lENEXrdNiILExJHo5pkwukEAseccvdw4AKx0DmqXB7XPDzwViV7ZAz8vd1nutg1DjMaX/hYDstW8khmu5ouyFBvO29Up1EGo8pBO2jQfuSiK20hgOMmKzsFgsHDmOUJ0kzHF0gymNwZN39OysQ7gLpOAu+P5mQsll309E1G63cRRNwTF0RnnAwtcpeDKZOCzU6HQ6mU6B1q1tujwQUq6x8Xisu9Ttdl0fex27C5JLJxZsZDoFYvzhl6eED0UwtPVe6yDUOORCBR5w++HHQGhCCMviAX2r+jFgdNrMtLNPpwM74m5ev8G7X6/dD8Cs1N6GeqLBORPaO8C8ijgj7tCXU2BioNFoUJIkmFscDodaR6a29oCfCf0YYDtu25fLJfl3gfFAJqtK6JgHlCgNBoOd7vun4A8PnuDmktsQx+xY0R6QNyHmABcPyG3IMGy44txhkVM2jD9becU6wbRGLNoFF+NW98EPq+8B2AEJ82ckE9OMY+y1zQO1Wo2+rV8RV+ZVDA98+OXeF8Ff9n/6ZkUGQ7G3kgAAAABJRU5ErkJggg==";
+const imgMap = new Image(); imgMap.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAACKElEQVR4Ae1aO04DMRA1UZp0yTVSIJQyEqkpOAJIVLSIC1BwlhyBghoKOpSKGlHRhQ460AQm6+w8s7HyWXvG2+xk5PX6vXkzttc5GN64b/d3vTxO2VRzHx6fLbH0R7/mx/PS5TqVadMyQwBHn8Ls22YICOm7EOAz4xcM36/BpsJ3eDtw/eueE0WQcsLPCw2A18VQUsCPvG+vy2Dq7ZrWNkIBmusAClYXObX6Hk7nAppQgGih3KGegKaU7tKcOLkbuLf5l3s9/1QebwlPvQIk5FUPJKBJNqtd5P0LEpA3pLjRL6ZBND3EdZNPa17s8X7AvAJMEcDRJ72ybYoAlKimlsJozaNeAdG7QZJJ00NISrn61CugKTAmCPhP0aaKIKmhvugzoQACHlKBGQKIBHSZIgCpwBQBSAGwCN4fVUfK6CH2ncymbGZ7N6+AQkC22t1g4LQV5u0wrAHU93tvssEr0n2UZoLxqKpxMAW0gqewjK8q8KQCqICLp8t0Q7jlkQkC0GJhy+9stbv6RxGYAq2OcM8vLwTsmfDkXicUYOFYjL4J8EGwICC5EO14QIWAHROcVPcovYsCkgpRC4MxpwB/J0h8L5bCvDUkB5+bk63pQvlP+EwpwA802x02NEU7BotQgGZCKL3rf5kXBMSwp6EtJCBUMHIGHPrOYe6fomYPR0PqhSkQaqzRXwjQGNUYTEUBMWzl3DY0tS82Q/WpIWegaOwh8NTWfAr8AKIJasQdhlpaAAAAAElFTkSuQmCC";
+const imgExplosion = new Image(); imgExplosion.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABY0lEQVRYCe1WMU4DQQz0oRN1FCGE8oCrKHgDFW8g4hm8Is9AERV9Wn5AQXUPiBCKUOo0Ye3cOHtmuVsriGq3uI29Xs941neb6vW+Ic9Yrz4lfHZ3KfP0oaWvp4bgZyevWVuCE4+zhO9fXYVAUaAoUBQoCtQnfHf3Zm9l7CzTS0BBcdmsV5MAJBeUrnXIWYQ8BPYMiluQQTYfbYdFdHHVEN+M7/MJbkImNEqiRiWaKeNHDIxw9m0WRNfLrbiYSBijJFxvwfnNtlc1IzSP/Pw5QCSs2KPpBVcvtz17yBhMZDeCGCvRHVvyOOrdm0hl9yftqCpqg9ypwb1wGMf+GDpmTxPKX68jaCuNB9v2RdcDWE5Wz4u5BFT++E2woFy9qfZXYGX2PM06AiWAjTzHr6QXGHlyFZBKAqASYUADyjlHKwYw5lwCiFcAkAkk1Icgz+wlEOc+CRiJXB8ibPrLuRAoChQFvgFv3WPtUMVtBAAAAABJRU5ErkJggg==";
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let audioCtx;
+function playSound(type, freq, duration) {
+    if(!audioCtx) return;
+    let osc = audioCtx.createOscillator();
+    let gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+// --- OYUN DEĞİŞKENLERİ ---
+let isPlaying = false, isPaused = false, countdown = 0;
+let score = 0, level = 1, mapY = 0;
+let playerType = 0; // 0 = Default, 1 = Carrier
+let player, enemies, bullets, enemyBullets, explosions;
+let frames = 0;
+
+function selectShip(type) { playerType = type; document.getElementById("hangarMenu").classList.add("hidden"); document.getElementById("mainMenu").classList.remove("hidden"); }
+
+function resetGame() {
+    player = { x: canvas.width/2 - 32, y: canvas.height - 150, w: 64, h: 64, hp: 3 };
+    enemies = []; bullets = []; enemyBullets = []; explosions = [];
+    score = 0; level = 1; frames = 0;
+    updateHUD();
+}
+
+// --- KONTROLLER ---
+let touchX = null, touchY = null;
+window.addEventListener("touchstart", (e) => { 
+    if(!isPlaying || isPaused || countdown > 0) return;
+    touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; 
+}, {passive: false});
+window.addEventListener("touchmove", (e) => {
+    if(!isPlaying || isPaused || countdown > 0) return;
+    e.preventDefault();
+    let t = e.touches[0];
+    let dx = t.clientX - touchX;
+    let dy = t.clientY - touchY;
+    player.x += dx; player.y += dy;
+    touchX = t.clientX; touchY = t.clientY;
+    if(player.x < 0) player.x = 0;
+    if(player.x > canvas.width - player.w) player.x = canvas.width - player.w;
+    if(player.y < 0) player.y = 0;
+    if(player.y > canvas.height - player.h) player.y = canvas.height - player.h;
+}, {passive: false});
+
+// --- OYUN DÖNGÜSÜ ---
+function gameLoop() {
+    if (isPlaying && !isPaused) {
+        if(countdown > 0) {
+            draw();
+            frames++;
+            if(frames % 60 === 0) { countdown--; document.getElementById("countdown").innerText = countdown > 0 ? countdown : "GO!"; }
+            if(countdown === 0) setTimeout(() => document.getElementById("countdown").classList.add("hidden"), 500);
+        } else {
+            update();
+            draw();
+        }
+    }
+    requestAnimationFrame(gameLoop);
+}
+
+function update() {
+    frames++;
+    level = Math.min(50, Math.floor(score / 100) + 1);
+    updateHUD();
+
+    mapY += 2;
+    if(mapY >= 350) mapY = 0; 
+
+    // Ateş
+    let shootRate = Math.max(10, 25 - Math.floor(level/5)); 
+    if (frames % shootRate === 0) {
+        bullets.push({ x: player.x + player.w/2 - 2, y: player.y, w: 4, h: 12, speed: 8 });
+        playSound('sawtooth', 880, 0.1);
+    }
+
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        bullets[i].y -= bullets[i].speed;
+        if (bullets[i].y < 0) bullets.splice(i, 1);
+    }
+
+    // Düşman Çapraz Ateşi
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        let eb = enemyBullets[i];
+        eb.x += eb.vx; eb.y += eb.vy;
+        if (eb.x < player.x + player.w && eb.x + eb.w > player.x && eb.y < player.y + player.h && eb.y + eb.h > player.y) {
+            player.hp--; enemyBullets.splice(i, 1); playSound('square', 100, 0.3); updateHUD();
+            if (player.hp <= 0) gameOver();
+        } else if (eb.y > canvas.height || eb.x < 0 || eb.x > canvas.width) enemyBullets.splice(i, 1);
+    }
+
+    let spawnRate = Math.max(20, 80 - level);
+    if (frames % spawnRate === 0) {
+        let eWidth = 64, eHeight = 64; // Düşman boyutu güncellendi
+        let eX = Math.random() * (canvas.width - eWidth);
+        let eSpeed = 2 + (level * 0.1);
+        enemies.push({ x: eX, y: -eHeight, w: eWidth, h: eHeight, speed: eSpeed, hp: 1 + Math.floor(level / 10) });
+    }
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i]; e.y += e.speed;
+        
+        // Çapraz ateşleme matematiği
+        if (Math.random() < 0.01 + (level * 0.0005)) {
+            let angle = Math.atan2(player.y - e.y, player.x - e.x);
+            let s = e.speed + 2;
+            enemyBullets.push({ x: e.x + e.w/2, y: e.y + e.h, vx: Math.cos(angle) * s, vy: Math.sin(angle) * s, w: 6, h: 6 });
+        }
+        
+        if (e.x < player.x + player.w && e.x + e.w > player.x && e.y < player.y + player.h && e.y + e.h > player.y) {
+            player.hp--; explosions.push({x: e.x, y: e.y, timer: 15}); enemies.splice(i, 1); playSound('square', 100, 0.3); updateHUD();
+            if (player.hp <= 0) gameOver(); continue; 
+        }
+
+        for (let j = bullets.length - 1; j >= 0; j--) {
+            let b = bullets[j];
+            if (b.x < e.x + e.w && b.x + b.w > e.x && b.y < e.y + e.h && b.y + b.h > e.y) {
+                e.hp--; bullets.splice(j, 1);
+                if (e.hp <= 0) { explosions.push({x: e.x, y: e.y, timer: 15}); enemies.splice(i, 1); score += 10; playSound('square', 150, 0.2); break; }
+                else { playSound('triangle', 400, 0.1); }
+            }
+        }
+        if (e && e.y > canvas.height) enemies.splice(i, 1); 
+    }
+    for (let i = explosions.length - 1; i >= 0; i--) { explosions[i].timer--; if(explosions[i].timer <= 0) explosions.splice(i, 1); }
+}
+
+function draw() {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for(let y = mapY - 350; y < canvas.height; y += 350) {
+        for(let x = 0; x < canvas.width; x += 350) { ctx.drawImage(imgMap, x, y, 350, 350); }
+    }
+    ctx.fillStyle = "#ff0"; bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+    ctx.fillStyle = "#f00"; enemyBullets.forEach(eb => ctx.fillRect(eb.x, eb.y, eb.w, eb.h));
+    
+    // Gemi seçimi
+    ctx.drawImage(playerType === 0 ? imgPlayerDefault : imgPlayerCarrier, player.x, player.y, player.w, player.h);
+
+    enemies.forEach(e => {
+        ctx.drawImage(imgEnemy, e.x, e.y, e.w, e.h);
+        if(e.hp > 1) { ctx.fillStyle = "red"; ctx.fillRect(e.x, e.y - 5, e.w, 4); ctx.fillStyle = "green"; ctx.fillRect(e.x, e.y - 5, e.w * (e.hp / (1 + Math.floor(level/10))), 4); }
+    });
+    explosions.forEach(exp => { ctx.drawImage(imgExplosion, exp.x, exp.y, 64, 64); });
+}
+
+function updateHUD() { document.getElementById("hpTxt").innerText = player.hp; document.getElementById("lvlTxt").innerText = level; document.getElementById("scoreTxt").innerText = score; }
+function gameOver() { isPlaying = false; document.getElementById("uiLayer").classList.add("hidden"); document.getElementById("statusMenu").classList.remove("hidden"); document.getElementById("statusTitle").innerText = "GAME OVER\nScore: " + score; document.getElementById("resumeBtn").classList.add("hidden"); }
+
+// MENU EVENTS
+document.getElementById("startBtn").addEventListener("click", () => {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    document.getElementById("mainMenu").classList.add("hidden");
+    document.getElementById("uiLayer").classList.remove("hidden");
+    document.getElementById("countdown").classList.remove("hidden");
+    countdown = 3; document.getElementById("countdown").innerText = "3";
+    resetGame(); isPlaying = true;
+});
+document.getElementById("hangarBtn").addEventListener("click", () => { document.getElementById("mainMenu").classList.add("hidden"); document.getElementById("hangarMenu").classList.remove("hidden"); });
+document.getElementById("backBtn").addEventListener("click", () => { document.getElementById("hangarMenu").classList.add("hidden"); document.getElementById("mainMenu").classList.remove("hidden"); });
+document.getElementById("pauseBtn").addEventListener("click", () => { isPaused = true; document.getElementById("statusMenu").classList.remove("hidden"); document.getElementById("statusTitle").innerText = "PAUSED"; document.getElementById("resumeBtn").classList.remove("hidden"); });
+document.getElementById("resumeBtn").addEventListener("click", () => { isPaused = false; document.getElementById("statusMenu").classList.add("hidden"); });
+document.getElementById("restartBtn").addEventListener("click", () => { isPaused = false; document.getElementById("statusMenu").classList.add("hidden"); resetGame(); isPlaying = true; countdown = 3; document.getElementById("countdown").classList.remove("hidden"); document.getElementById("countdown").innerText = "3"; });
+
+imgMap.onload = () => { gameLoop(); }
+</script>
+</body>
+</html>
